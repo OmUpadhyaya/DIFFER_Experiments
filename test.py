@@ -67,8 +67,7 @@ if __name__ == "__main__":
         trainloader, queryloader_same, queryloader_diff, galleryloader, dataset, train_sampler,val_loader,val_loader_same= build_dataloader(
             cfg)
     else:
-        trainloader, queryloader, galleryloader, dataset, train_sampler ,val_loader= build_dataloader(cfg)
-
+        trainloader, queryloader, galleryloader, dataset, train_sampler, val_loader, trainOriginalLoader = build_dataloader(cfg)
     model = build_model(cfg,dataset.num_train_pids,dataset.num_camera)
     #model.load_param(cfg.TEST.WEIGHT)
     print('loading '+cfg.TEST.WEIGHT)
