@@ -191,7 +191,8 @@ class EvaAttention_WK_WV(nn.Module):
             self.q_bias = self.k_bias = self.v_bias = None
 
         self.attn_drop = nn.Dropout(attn_drop)
-        self.norm = norm_layer(all_head_dim) if norm_layer is not None else nn.Identity()
+        # Removing LayerNorm
+        #self.norm = norm_layer(all_head_dim) if norm_layer is not None else nn.Identity()
         self.proj = nn.Linear(all_head_dim, dim)
         self.proj_drop = nn.Dropout(proj_drop)
 
@@ -234,7 +235,8 @@ class EvaAttention_WK_WV(nn.Module):
             x = attn @ v
 
         x = x.transpose(1, 2).reshape(B, N, C)
-        x = self.norm(x)
+        # Removing LayerNorm
+        #x = self.norm(x)
         x = self.proj(x)
         x = self.proj_drop(x)
         return x
@@ -280,7 +282,8 @@ class EvaBlock(nn.Module):
             attn_head_dim:
         """
         super().__init__()
-        self.norm1 = norm_layer(dim)
+        # Removing LayerNorm
+        #self.norm1 = norm_layer(dim)
         self.attn = EvaAttention_WK_WV(
             dim,
             num_heads=num_heads,
@@ -289,12 +292,13 @@ class EvaBlock(nn.Module):
             attn_drop=attn_drop,
             proj_drop=proj_drop,
             attn_head_dim=attn_head_dim,
-            norm_layer=norm_layer if scale_attn_inner else None,
+            norm_layer=None,    # Removing LayerNorm
         )
         self.gamma_1 = nn.Parameter(init_values * torch.ones(dim)) if init_values is not None else None
         self.drop_path1 = DropPath(drop_path) if drop_path > 0. else nn.Identity()
 
-        self.norm2 = norm_layer(dim)
+        # Removing LayerNorm
+        #self.norm2 = norm_layer(dim)
         hidden_features = int(dim * mlp_ratio)
         if swiglu_mlp:
             if scale_mlp:
@@ -302,7 +306,7 @@ class EvaBlock(nn.Module):
                 self.mlp = SwiGLU(
                     in_features=dim,
                     hidden_features=hidden_features,
-                    norm_layer=norm_layer if scale_mlp else None,
+                    norm_layer=None,    # Removing LayerNorm
                     drop=proj_drop,
                 )
             else:
@@ -310,7 +314,7 @@ class EvaBlock(nn.Module):
                 self.mlp = GluMlp(
                     in_features=dim,
                     hidden_features=hidden_features * 2,
-                    norm_layer=norm_layer if scale_mlp else None,
+                    norm_layer=None,    # Removing LayerNorm
                     act_layer=nn.SiLU,
                     gate_last=False,
                     drop=proj_drop,
@@ -320,7 +324,7 @@ class EvaBlock(nn.Module):
                 in_features=dim,
                 hidden_features=hidden_features,
                 act_layer=act_layer,
-                norm_layer=norm_layer if scale_mlp else None,
+                norm_layer=None,    # Removing LayerNorm
                 drop=proj_drop,
             )
         self.gamma_2 = nn.Parameter(init_values * torch.ones(dim)) if init_values is not None else None
@@ -328,11 +332,12 @@ class EvaBlock(nn.Module):
 
     def forward(self, x, rope: Optional[torch.Tensor] = None, attn_mask: Optional[torch.Tensor] = None):
         if self.gamma_1 is None:
-            x = x + self.drop_path1(self.attn(self.norm1(x), rope=rope, attn_mask=attn_mask))
-            x = x + self.drop_path2(self.mlp(self.norm2(x)))
+            x = x + self.drop_path1(self.attn(x, rope=rope, attn_mask=attn_mask))
+            # Removing skip connection arround MLP
+            x = self.drop_path2(self.mlp(x))
         else:
-            x = x + self.drop_path1(self.gamma_1 * self.attn(self.norm1(x), rope=rope, attn_mask=attn_mask))
-            x = x + self.drop_path2(self.gamma_2 * self.mlp(self.norm2(x)))
+            x = x + self.drop_path1(self.gamma_1 * self.attn(x, rope=rope, attn_mask=attn_mask))
+            x = self.drop_path2(self.gamma_2 * self.mlp(x))
         return x
 
 class EvaBlockDimChange(nn.Module):
@@ -376,7 +381,8 @@ class EvaBlockDimChange(nn.Module):
             attn_head_dim:
         """
         super().__init__()
-        self.norm1 = norm_layer(dim)
+        # Removing LayerNorm
+        #self.norm1 = norm_layer(dim)
         self.attn = EvaAttention_WK_WV(
             dim,
             num_heads=num_heads,
@@ -385,12 +391,13 @@ class EvaBlockDimChange(nn.Module):
             attn_drop=attn_drop,
             proj_drop=proj_drop,
             attn_head_dim=attn_head_dim,
-            norm_layer=norm_layer if scale_attn_inner else None,
+            norm_layer=None,    # Removing LayerNorm
         )
         self.gamma_1 = nn.Parameter(init_values * torch.ones(dim)) if init_values is not None else None
         self.drop_path1 = DropPath(drop_path) if drop_path > 0. else nn.Identity()
 
-        self.norm2 = norm_layer(dim)
+        # Removing LayerNorm
+        #self.norm2 = norm_layer(dim)
         hidden_features = int(dim * mlp_ratio)
         if swiglu_mlp:
             if scale_mlp:
@@ -399,7 +406,7 @@ class EvaBlockDimChange(nn.Module):
                     in_features=dim,
                     hidden_features=hidden_features,
                     out_features=out_features,
-                    norm_layer=norm_layer if scale_mlp else None,
+                    norm_layer=None,    # Removing LayerNorm
                     drop=proj_drop,
                 )
             else:
@@ -408,7 +415,7 @@ class EvaBlockDimChange(nn.Module):
                     in_features=dim,
                     hidden_features=hidden_features * 2,
                     out_features=out_features,
-                    norm_layer=norm_layer if scale_mlp else None,
+                    norm_layer=None,    # Removing LayerNorm
                     act_layer=nn.SiLU,
                     gate_last=False,
                     drop=proj_drop,
@@ -419,7 +426,7 @@ class EvaBlockDimChange(nn.Module):
                 hidden_features=hidden_features,
                 out_features=out_features,
                 act_layer=act_layer,
-                norm_layer=norm_layer if scale_mlp else None,
+                norm_layer=None,    # Removing LayerNorm
                 drop=proj_drop,
             )
         self.gamma_2 = nn.Parameter(init_values * torch.ones(out_features)) if init_values is not None else None
@@ -427,11 +434,13 @@ class EvaBlockDimChange(nn.Module):
 
     def forward(self, x, rope: Optional[torch.Tensor] = None, attn_mask: Optional[torch.Tensor] = None):
         if self.gamma_1 is None:
-            x = x + self.drop_path1(self.attn(self.norm1(x), rope=rope, attn_mask=attn_mask))
-            x =self.drop_path2(self.mlp(self.norm2(x)))
+            x = x + self.drop_path1(self.attn(x, rope=rope, attn_mask=attn_mask))
+            # Removing skip connection around MLP
+            x =self.drop_path2(self.mlp(x))
         else:
-            x = x + self.drop_path1(self.gamma_1 * self.attn(self.norm1(x), rope=rope, attn_mask=attn_mask))
-            x =  self.drop_path2(self.gamma_2 * self.mlp(self.norm2(x)))
+            x = x + self.drop_path1(self.gamma_1 * self.attn(x, rope=rope, attn_mask=attn_mask))
+            # Removing Skip Connection around MLP
+            x =  self.drop_path2(self.gamma_2 * self.mlp(x))
         return x
 
 
@@ -485,7 +494,8 @@ class EvaBlockPostNorm(nn.Module):
             attn_head_dim=attn_head_dim,
             norm_layer=norm_layer if scale_attn_inner else None,
         )
-        self.norm1 = norm_layer(dim)
+        # Removing LayerNorm
+        #self.norm1 = norm_layer(dim)
         self.drop_path1 = DropPath(drop_path) if drop_path > 0. else nn.Identity()
 
         hidden_features = int(dim * mlp_ratio)
@@ -495,7 +505,7 @@ class EvaBlockPostNorm(nn.Module):
                 self.mlp = SwiGLU(
                     in_features=dim,
                     hidden_features=hidden_features,
-                    norm_layer=norm_layer if scale_mlp else None,
+                    norm_layer=None,    # Removing LayerNorm
                     drop=proj_drop,
                 )
             else:
@@ -503,7 +513,7 @@ class EvaBlockPostNorm(nn.Module):
                 self.mlp = GluMlp(
                     in_features=dim,
                     hidden_features=hidden_features * 2,
-                    norm_layer=norm_layer if scale_mlp else None,
+                    norm_layer=None,    # Removing LayerNorm
                     act_layer=nn.SiLU,
                     gate_last=False,
                     drop=proj_drop,
@@ -513,15 +523,17 @@ class EvaBlockPostNorm(nn.Module):
                 in_features=dim,
                 hidden_features=hidden_features,
                 act_layer=act_layer,
-                norm_layer=norm_layer if scale_mlp else None,
+                norm_layer=None,    # Removing LayerNorm
                 drop=proj_drop,
             )
-        self.norm2 = norm_layer(dim)
+        # Removing LayerNorm
+        #self.norm2 = norm_layer(dim)
         self.drop_path2 = DropPath(drop_path) if drop_path > 0. else nn.Identity()
 
     def forward(self, x, rope: Optional[torch.Tensor] = None, attn_mask: Optional[torch.Tensor] = None):
-        x = x + self.drop_path1(self.norm1(self.attn(x, rope=rope, attn_mask=attn_mask)))
-        x = x + self.drop_path2(self.norm2(self.mlp(x)))
+        x = x + self.drop_path1(self.attn(x, rope=rope, attn_mask=attn_mask))   # Removing LayerNorm
+        # Removing Skip Connection around MLP
+        x = self.drop_path2(self.mlp(x))
         return x
 
 
