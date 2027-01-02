@@ -83,21 +83,12 @@ class EvaAttention(nn.Module):
         self.scale = head_dim ** -0.5
         self.fused_attn = use_fused_attn()
 
-        if qkv_fused:
-            self.qkv = nn.Linear(dim, all_head_dim * 3, bias=False)
-            self.q_proj = self.k_proj = self.v_proj = None
-            if qkv_bias:
-                self.q_bias = nn.Parameter(torch.zeros(all_head_dim))
-                self.register_buffer('k_bias', torch.zeros(all_head_dim), persistent=False)
-                self.v_bias = nn.Parameter(torch.zeros(all_head_dim))
-            else:
-                self.q_bias = self.k_bias = self.v_bias = None
-        else:
-            self.q_proj = nn.Linear(dim, all_head_dim, bias=qkv_bias)
-            self.k_proj = nn.Linear(dim, all_head_dim, bias=False)
-            self.v_proj = nn.Linear(dim, all_head_dim, bias=qkv_bias)
-            self.qkv = None
-            self.q_bias = self.k_bias = self.v_bias = None
+        
+        self.q_proj = nn.Linear(dim, all_head_dim, bias=qkv_bias)
+        self.k_proj = nn.Linear(dim, all_head_dim, bias=False)
+        self.v_proj = nn.Linear(dim, all_head_dim, bias=qkv_bias)
+        self.qkv = None
+        self.q_bias = self.k_bias = self.v_bias = None
 
         self.attn_drop = nn.Dropout(attn_drop)
         self.norm = norm_layer(all_head_dim) if norm_layer is not None else nn.Identity()
@@ -193,7 +184,7 @@ class EvaAttention_WK_WV(nn.Module):
             else:
                 self.q_bias = self.k_bias = self.v_bias = None
         else:
-            self.q_proj = nn.Identity(dim, all_head_dim)
+            self.q_proj = nn.Identity()
             self.k_proj = nn.Linear(dim, all_head_dim, bias=False)
             self.v_proj = nn.Linear(dim, all_head_dim, bias=qkv_bias)
             self.qkv = None
@@ -256,7 +247,7 @@ class EvaBlock(nn.Module):
             dim: int,
             num_heads: int,
             qkv_bias: bool = True,
-            qkv_fused: bool = True,
+            qkv_fused: bool = False,
             mlp_ratio: float = 4.,
             swiglu_mlp: bool = False,
             scale_mlp: bool = False,
@@ -352,7 +343,7 @@ class EvaBlockDimChange(nn.Module):
             out_features:int,
             num_heads: int,
             qkv_bias: bool = True,
-            qkv_fused: bool = True,
+            qkv_fused: bool = False,
             mlp_ratio: float = 4.,
             swiglu_mlp: bool = False,
             scale_mlp: bool = False,
@@ -451,7 +442,7 @@ class EvaBlockPostNorm(nn.Module):
             dim: int,
             num_heads: int,
             qkv_bias: bool = True,
-            qkv_fused: bool = True,
+            qkv_fused: bool = False,
             mlp_ratio: float = 4.,
             swiglu_mlp: bool = False,
             scale_mlp: bool = False,
@@ -642,7 +633,7 @@ class Eva(nn.Module):
             depth: int = 12,
             num_heads: int = 12,
             qkv_bias: bool = True,
-            qkv_fused: bool = True,
+            qkv_fused: bool = False,
             mlp_ratio: float = 4.,
             swiglu_mlp: bool = False,
             scale_mlp: bool = False,
@@ -1103,6 +1094,22 @@ def checkpoint_filter_fn(
                 
         else:
             out_dict[k] = v
+
+    for q_key in [k for k in out_dict if k.endswith('attn.q_proj.weight')]:
+        attn_prefix = q_key[:-len('q_proj.weight')]
+        k_key = attn_prefix + 'k_proj.weight'
+        v_key = attn_prefix + 'v_proj.weight'
+
+        W_Q = out_dict[q_key].float()
+        if k_key in out_dict:
+            W_K = out_dict[k_key].float()
+            out_dict[k_key] = torch.linalg.solve(W_Q, W_K).to(out_dict[k_key].dtype)
+        if v_key in out_dict:
+            W_V = out_dict[v_key].float()
+            out_dict[v_key] = torch.linalg.solve(W_Q, W_V).to(out_dict[v_key].dtype)
+
+    for k in [k for k in out_dict if 'q_proj' in k]:
+        del out_dict[k]
 
     return out_dict
 
