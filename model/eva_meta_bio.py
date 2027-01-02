@@ -328,16 +328,18 @@ class EvaBlock(nn.Module):
                 drop=proj_drop,
             )
         self.gamma_2 = nn.Parameter(init_values * torch.ones(dim)) if init_values is not None else None
-        self.drop_path2 = DropPath(drop_path) if drop_path > 0. else nn.Identity()
+        # Removing DropPath as DropPath without Skip Connections will cause x to become zero
+        # self.drop_path2 = DropPath(drop_path) if drop_path > 0. else nn.Identity()
 
     def forward(self, x, rope: Optional[torch.Tensor] = None, attn_mask: Optional[torch.Tensor] = None):
         if self.gamma_1 is None:
             x = x + self.drop_path1(self.attn(x, rope=rope, attn_mask=attn_mask))
-            # Removing skip connection arround MLP
-            x = self.drop_path2(self.mlp(x))
+            # Removing skip connection and DropPath arround MLP
+            x = self.mlp(x)
         else:
             x = x + self.drop_path1(self.gamma_1 * self.attn(x, rope=rope, attn_mask=attn_mask))
-            x = self.drop_path2(self.gamma_2 * self.mlp(x))
+            # Removing skip connection and DropPath arround MLP
+            x = self.gamma_2 * self.mlp(x)
         return x
 
 class EvaBlockDimChange(nn.Module):
@@ -430,17 +432,18 @@ class EvaBlockDimChange(nn.Module):
                 drop=proj_drop,
             )
         self.gamma_2 = nn.Parameter(init_values * torch.ones(out_features)) if init_values is not None else None
-        self.drop_path2 = DropPath(drop_path) if drop_path > 0. else nn.Identity()
+        # Removing skip connection and DropPath arround MLP
+        # self.drop_path2 = DropPath(drop_path) if drop_path > 0. else nn.Identity()
 
     def forward(self, x, rope: Optional[torch.Tensor] = None, attn_mask: Optional[torch.Tensor] = None):
         if self.gamma_1 is None:
             x = x + self.drop_path1(self.attn(x, rope=rope, attn_mask=attn_mask))
-            # Removing skip connection around MLP
-            x =self.drop_path2(self.mlp(x))
+            # Removing skip connection and DropPath arround MLP
+            x =self.mlp(x)
         else:
             x = x + self.drop_path1(self.gamma_1 * self.attn(x, rope=rope, attn_mask=attn_mask))
-            # Removing Skip Connection around MLP
-            x =  self.drop_path2(self.gamma_2 * self.mlp(x))
+            # Removing skip connection and DropPath arround MLP
+            x =  self.gamma_2 * self.mlp(x)
         return x
 
 
@@ -492,7 +495,7 @@ class EvaBlockPostNorm(nn.Module):
             attn_drop=attn_drop,
             proj_drop=proj_drop,
             attn_head_dim=attn_head_dim,
-            norm_layer=norm_layer if scale_attn_inner else None,
+            norm_layer=None, # Removing LayerNorm
         )
         # Removing LayerNorm
         #self.norm1 = norm_layer(dim)
@@ -528,12 +531,13 @@ class EvaBlockPostNorm(nn.Module):
             )
         # Removing LayerNorm
         #self.norm2 = norm_layer(dim)
-        self.drop_path2 = DropPath(drop_path) if drop_path > 0. else nn.Identity()
+        # Removing DropPath arround MLP
+        # self.drop_path2 = DropPath(drop_path) if drop_path > 0. else nn.Identity()
 
     def forward(self, x, rope: Optional[torch.Tensor] = None, attn_mask: Optional[torch.Tensor] = None):
         x = x + self.drop_path1(self.attn(x, rope=rope, attn_mask=attn_mask))   # Removing LayerNorm
         # Removing Skip Connection around MLP
-        x = self.drop_path2(self.mlp(x))
+        x = self.mlp(x)
         return x
 
 
@@ -1076,6 +1080,10 @@ def checkpoint_filter_fn(
         
         k = k.replace('mlp.ffn_ln', 'mlp.norm')
         k = k.replace('attn.inner_attn_ln', 'attn.norm')
+        
+        if any(n in k for n in ('norm1', 'norm2', 'attn.norm', 'mlp.norm', 'norm.weight', 'norm.bias', 'fc_norm')):
+            continue
+        
         k = k.replace('mlp.w12', 'mlp.fc1')
         k = k.replace('mlp.w1', 'mlp.fc1_g')
         k = k.replace('mlp.w2', 'mlp.fc1_x')
