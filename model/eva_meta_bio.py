@@ -1103,10 +1103,10 @@ def checkpoint_filter_fn(
         W_Q = out_dict[q_key].float()
         if k_key in out_dict:
             W_K = out_dict[k_key].float()
-            out_dict[k_key] = torch.linalg.solve(W_Q, W_K).to(out_dict[k_key].dtype)
+            out_dict[k_key] = torch.linalg.lstsq(W_Q, W_K, rcond=1e-2, driver='gelsd').solution.to(out_dict[k_key].dtype)
         if v_key in out_dict:
             W_V = out_dict[v_key].float()
-            out_dict[v_key] = torch.linalg.solve(W_Q, W_V).to(out_dict[v_key].dtype)
+            out_dict[v_key] = torch.linalg.lstsq(W_Q, W_V, rcond=1e-2, driver='gelsd').solution.to(out_dict[v_key].dtype)
 
     for k in [k for k in out_dict if 'q_proj' in k]:
         del out_dict[k]
