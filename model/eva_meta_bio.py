@@ -782,8 +782,8 @@ class Eva(nn.Module):
             for i in range(depth)])
 
         use_fc_norm = self.global_pool == 'avg'
-        self.norm = nn.Identity() if use_fc_norm else norm_layer(embed_dim)
-        self.fc_norm = norm_layer(embed_dim) if use_fc_norm else nn.Identity()
+        self.norm = nn.Identity()
+        self.fc_norm = nn.Identity()
         self.head_drop = nn.Dropout(drop_rate)
         self.clip_feat_dim=clip_feat_dim
         
